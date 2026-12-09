@@ -23,6 +23,17 @@ Le script va créer :
 - ✅ Les politiques de sécurité (RLS)
 - ✅ Des données de test (filières et enseignants)
 
+### Étape 1bis : Appliquer le renforcement de sécurité (recommandé)
+
+Toujours dans le SQL Editor, exécutez cette fois le contenu de `supabase-security-fix.sql`.
+Ce script :
+- ✅ empêche la lecture de `password_hash` depuis l'API REST ;
+- ✅ crée `verify_teacher_password()` pour vérifier les connexions côté base ;
+- ✅ crée `verify_admin_key()` pour vérifier la clé admin côté base.
+
+Sans cette étape, l'application fonctionne en mode compatibilité mais les hashes
+restent lisibles via l'API : appliquez le script avant toute mise en production.
+
 ### Étape 2: Créer le Bucket de Stockage
 
 1. Dans votre dashboard Supabase, allez dans **Storage** (menu de gauche)

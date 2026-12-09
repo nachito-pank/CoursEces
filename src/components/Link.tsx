@@ -5,9 +5,11 @@ interface LinkProps {
   children: React.ReactNode;
   className?: string;
   onClick?: () => void;
+  title?: string;
+  'aria-label'?: string;
 }
 
-export function Link({ to, children, className = '', onClick }: LinkProps) {
+export function Link({ to, children, className = '', onClick, title, 'aria-label': ariaLabel }: LinkProps) {
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();
 
@@ -16,11 +18,18 @@ export function Link({ to, children, className = '', onClick }: LinkProps) {
     }
 
     window.history.pushState({}, '', to);
+    window.scrollTo(0, 0);
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
   return (
-    <a href={to} onClick={handleClick} className={className}>
+    <a
+      href={to}
+      onClick={handleClick}
+      className={className}
+      title={title}
+      aria-label={ariaLabel}
+    >
       {children}
     </a>
   );

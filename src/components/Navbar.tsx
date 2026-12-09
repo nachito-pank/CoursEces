@@ -11,175 +11,118 @@ export function Navbar({ currentPath }: NavbarProps) {
   const { teacher, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const closeMobileMenu = () => {
-    setMobileMenuOpen(false);
-  };
-
-  const handleNavClick = () => {
-    setTimeout(() => {
-      closeMobileMenu();
-    }, 0);
-  };
+  const closeMobileMenu = () => setMobileMenuOpen(false);
 
   const handleLogout = () => {
     closeMobileMenu();
     logout();
   };
 
+  const desktopLinkClass = (path: string) =>
+    `relative py-2 text-[11px] font-semibold uppercase tracking-[0.18em] transition-colors duration-300 ${
+      currentPath === path ? 'text-[#AAB3FF]' : 'text-slate-400 hover:text-[#E7E8F2]'
+    }`;
+
+  const mobileLinkClass = (path: string) =>
+    `px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
+      currentPath === path ? 'text-[#AAB3FF] bg-[#6B77F8]/10' : 'text-slate-300 hover:bg-white/5'
+    }`;
+
   return (
-    <nav className="bg-white shadow-md sticky top-0 z-50">
+    <nav className="glass-nav sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
+        <div className="flex justify-between items-center h-[72px]">
           <Link
             to="/"
-            onClick={handleNavClick}
-            className="flex items-center space-x-2 sm:space-x-3 font-bold text-lg sm:text-xl text-slate-900"
+            onClick={closeMobileMenu}
+            className="group flex items-center gap-3"
           >
             <img
-              src="https://github.com/nachito-pank/cours-eces/blob/main/public/Logo/logo.jpg"
-              alt="Logo"
-              className="w-8 h-8 sm:w-10 sm:h-10 rounded-full object-cover"
+              src="/logo_eces.png"
+              alt="Logo de l'ECES"
+              className="h-10 w-10 object-contain transition-transform duration-500 group-hover:scale-105"
             />
-            <span className="hidden sm:inline">ECES</span>
-            <span className="sm:hidden">ECES</span>
+            <span className="display-font text-xl tracking-tight text-[#F4F2FF]">
+              Cours<span className="italic text-[#AAB3FF]">ECES</span>
+            </span>
           </Link>
 
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="lg:hidden p-2 text-slate-600 hover:text-slate-900"
+            className="lg:hidden p-2 rounded-lg text-slate-400 hover:text-[#6B77F8] transition-colors"
+            aria-label={mobileMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+            aria-expanded={mobileMenuOpen}
           >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
 
-          <div className="hidden lg:flex items-center space-x-2 xl:space-x-4">
-            <Link
-              to="/"
-              className={`px-3 xl:px-4 py-2 rounded-lg font-medium transition-colors text-sm xl:text-base ${
-                currentPath === '/'
-                  ? 'bg-blue-100 text-blue-700'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
+          <div className="hidden lg:flex items-center gap-8 xl:gap-10">
+            <Link to="/" className={desktopLinkClass('/')}>
               Accueil
+              {currentPath === '/' && <span className="absolute -bottom-1 left-0 w-full h-px bg-[#6B77F8]" />}
             </Link>
-            <Link
-              to="/courses"
-              className={`px-3 xl:px-4 py-2 rounded-lg font-medium transition-colors text-sm xl:text-base ${
-                currentPath === '/courses'
-                  ? 'bg-blue-100 text-blue-700'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
+            <Link to="/courses" className={desktopLinkClass('/courses')}>
               Cours
+              {currentPath === '/courses' && <span className="absolute -bottom-1 left-0 w-full h-px bg-[#6B77F8]" />}
             </Link>
 
             {teacher ? (
               <>
-                <Link
-                  to="/teacher/dashboard"
-                  className={`px-3 xl:px-4 py-2 rounded-lg font-medium transition-colors text-sm xl:text-base ${
-                    currentPath === '/teacher/dashboard'
-                      ? 'bg-blue-100 text-blue-700'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Mes Cours
+                <Link to="/teacher/dashboard" className={desktopLinkClass('/teacher/dashboard')}>
+                  Mes cours
+                  {currentPath === '/teacher/dashboard' && <span className="absolute -bottom-1 left-0 w-full h-px bg-[#6B77F8]" />}
                 </Link>
                 <button
                   onClick={handleLogout}
-                  className="flex items-center space-x-2 px-3 xl:px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm xl:text-base"
+                  className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400 hover:text-red-300 transition-colors"
                 >
-                  <LogOut className="w-4 h-4" />
-                  <span className="hidden xl:inline">Déconnexion</span>
-                  <span className="xl:hidden">Quitter</span>
+                  <LogOut className="w-3.5 h-3.5" />
+                  Déconnexion
                 </button>
               </>
             ) : (
               <Link
                 to="/teacher/login"
-                className="flex items-center space-x-2 px-3 xl:px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm xl:text-base"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#6B77F8]/50 text-[#AAB3FF] text-[11px] font-semibold uppercase tracking-[0.16em] hover:bg-[#6B77F8]/10 transition-colors"
               >
-                <LogIn className="w-4 h-4" />
-                <span className="hidden xl:inline">Espace Enseignant</span>
-                <span className="xl:hidden">Enseignant</span>
+                <LogIn className="w-3.5 h-3.5" />
+                Enseignant
               </Link>
             )}
 
             <Link
               to="/admin"
-              className="p-2 text-slate-400 hover:text-slate-600 transition-colors"
-              title="Admin"
+              className="text-slate-600 hover:text-[#6B77F8] transition-colors"
+              title="Administration"
+              aria-label="Administration"
             >
-              <Settings className="w-5 h-5" />
+              <Settings className="w-[18px] h-[18px]" />
             </Link>
           </div>
         </div>
 
         {mobileMenuOpen && (
-          <div className="lg:hidden py-4 border-t border-slate-200 animate-in fade-in slide-in-from-top-2 duration-200">
-            <div className="flex flex-col space-y-2">
-              <Link
-                to="/"
-                onClick={handleNavClick}
-                className={`px-4 py-3 rounded-lg font-medium transition-colors ${
-                  currentPath === '/'
-                    ? 'bg-blue-100 text-blue-700'
-                    : 'text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                Accueil
-              </Link>
-              <Link
-                to="/courses"
-                onClick={handleNavClick}
-                className={`px-4 py-3 rounded-lg font-medium transition-colors ${
-                  currentPath === '/courses'
-                    ? 'bg-blue-100 text-blue-700'
-                    : 'text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                Cours
-              </Link>
-
+          <div className="lg:hidden py-4 border-t border-white/10 animate-slide-down">
+            <div className="flex flex-col space-y-1">
+              <Link to="/" onClick={closeMobileMenu} className={mobileLinkClass('/')}>Accueil</Link>
+              <Link to="/courses" onClick={closeMobileMenu} className={mobileLinkClass('/courses')}>Cours</Link>
               {teacher ? (
                 <>
-                  <Link
-                    to="/teacher/dashboard"
-                    onClick={handleNavClick}
-                    className={`px-4 py-3 rounded-lg font-medium transition-colors ${
-                      currentPath === '/teacher/dashboard'
-                        ? 'bg-blue-100 text-blue-700'
-                        : 'text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    Mes Cours
+                  <Link to="/teacher/dashboard" onClick={closeMobileMenu} className={mobileLinkClass('/teacher/dashboard')}>
+                    Mes cours
                   </Link>
-                  <button
-                    onClick={handleLogout}
-                    className="flex items-center space-x-2 px-4 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium w-full text-left"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    <span>Déconnexion</span>
+                  <button onClick={handleLogout} className="text-left px-4 py-3 rounded-lg text-sm text-red-300 hover:bg-white/5">
+                    Déconnexion
                   </button>
                 </>
               ) : (
-                <Link
-                  to="/teacher/login"
-                  onClick={handleNavClick}
-                  className="flex items-center space-x-2 px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>Espace Enseignant</span>
+                <Link to="/teacher/login" onClick={closeMobileMenu} className={mobileLinkClass('/teacher/login')}>
+                  Espace enseignant
                 </Link>
               )}
-
-              <Link
-                to="/admin"
-                onClick={handleNavClick}
-                className="flex items-center space-x-2 px-4 py-3 text-slate-600 hover:bg-slate-50 rounded-lg transition-colors font-medium"
-              >
-                <Settings className="w-5 h-5" />
-                <span>Administration</span>
+              <Link to="/admin" onClick={closeMobileMenu} className={`${mobileLinkClass('/admin')} flex items-center gap-2`}>
+                <Settings className="w-4 h-4" />
+                Administration
               </Link>
             </div>
           </div>

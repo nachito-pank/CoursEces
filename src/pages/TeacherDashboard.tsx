@@ -1,7 +1,12 @@
-import { useState, useEffect, useRef } from 'react';
-import { Plus, Edit2, Trash2, Upload, X, ChevronDown, Search } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  Plus, Edit2, Trash2, Upload, X, ChevronDown, Search, BookOpen, Layers,
+  CalendarDays, GraduationCap, FileText, Check, UploadCloud,
+  CheckCircle2, AlertCircle, SlidersHorizontal,
+} from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase, Course, Field, COURSE_LEVELS } from '../lib/supabase';
+import { supabase, Course, CourseField, Field, COURSE_LEVELS } from '../lib/supabase';
+import { getErrorMessage } from '../lib/utils';
 
 export function TeacherDashboard() {
   const { teacher } = useAuth();
@@ -22,28 +27,16 @@ export function TeacherDashboard() {
   const [fieldSearch, setFieldSearch] = useState('');
   const [openFieldsDropdown, setOpenFieldsDropdown] = useState(false);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const [courseSearch, setCourseSearch] = useState('');
+  const [levelFilter, setLevelFilter] = useState('');
   const fieldsDropdownRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!teacher) {
-      window.history.pushState({}, '', '/teacher/login');
-      window.dispatchEvent(new PopStateEvent('popstate'));
-      return;
-    }
-    loadData();
-  }, [teacher]);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (fieldsDropdownRef.current && !fieldsDropdownRef.current.contains(event.target as Node)) {
-        setOpenFieldsDropdown(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+  const showMessage = useCallback((type: string, text: string) => {
+    setMessage({ type, text });
+    setTimeout(() => setMessage({ type: '', text: '' }), 5000);
   }, []);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (!teacher) return;
 
     setLoading(true);
@@ -57,7 +50,7 @@ export function TeacherDashboard() {
         .from('courses')
         .select(`
           *,
-          teacher:teachers(*),
+          teacher:teachers(id, name, email, phone, created_at),
           course_fields(
             id,
             field_id,
@@ -69,22 +62,36 @@ export function TeacherDashboard() {
 
       if (fieldsData) setFields(fieldsData);
       if (coursesData) setCourses(coursesData);
-    } catch (error) {
+    } catch {
       showMessage('error', 'Erreur lors du chargement des données');
     } finally {
       setLoading(false);
     }
-  };
+  }, [teacher, showMessage]);
 
-  const showMessage = (type: string, text: string) => {
-    setMessage({ type, text });
-    setTimeout(() => setMessage({ type: '', text: '' }), 5000);
-  };
+  useEffect(() => {
+    if (!teacher) {
+      window.history.pushState({}, '', '/teacher/login');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      return;
+    }
+    loadData();
+  }, [teacher, loadData]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (fieldsDropdownRef.current && !fieldsDropdownRef.current.contains(event.target as Node)) {
+        setOpenFieldsDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const handleOpenModal = (course?: Course) => {
     if (course) {
       setEditingCourse(course);
-      const fieldIds = course.course_fields?.map((cf: any) => cf.field_id) || [];
+      const fieldIds = course.course_fields?.map((cf: CourseField) => cf.field_id) || [];
       setFormData({
         title: course.title,
         description: course.description,
@@ -107,7 +114,7 @@ export function TeacherDashboard() {
     setShowModal(true);
   };
 
-  const handleCloseModal = () => {
+  const handleCloseModal = useCallback(() => {
     setShowModal(false);
     setEditingCourse(null);
     setFormData({
@@ -120,7 +127,16 @@ export function TeacherDashboard() {
     setSelectedFileName(null);
     setFieldSearch('');
     setOpenFieldsDropdown(false);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!showModal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') handleCloseModal();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showModal, handleCloseModal]);
 
   const getFileType = (file: File): string => {
     const ext = file.name.split('.').pop()?.toLowerCase();
@@ -214,7 +230,7 @@ export function TeacherDashboard() {
       handleCloseModal();
       loadData();
     } catch (error) {
-      showMessage('error', 'Erreur lors de l\'enregistrement du cours');
+      showMessage('error', getErrorMessage(error, 'Erreur lors de l\'enregistrement du cours'));
     } finally {
       setUploading(false);
     }
@@ -233,222 +249,376 @@ export function TeacherDashboard() {
       showMessage('success', 'Cours supprimé avec succès');
       loadData();
     } catch (error) {
-      showMessage('error', 'Erreur lors de la suppression du cours');
+      showMessage('error', getErrorMessage(error, 'Erreur lors de la suppression du cours'));
     }
   };
 
   if (!teacher) return null;
 
+  const uniqueFields = new Set(
+    courses.flatMap((course) => course.course_fields?.map((cf) => cf.field_id) ?? [])
+  ).size;
+  const uniqueLevels = new Set(courses.map((course) => course.level)).size;
+  const lastAdded = courses.length
+    ? new Date(courses[0].created_at).toLocaleDateString('fr-FR')
+    : '—';
+
+  const stats = [
+    { label: 'Cours publiés', value: String(courses.length), icon: BookOpen, hint: 'Ressources en ligne' },
+    { label: 'Filières couvertes', value: String(uniqueFields), icon: Layers, hint: 'Domaines enseignés' },
+    { label: 'Niveaux', value: String(uniqueLevels), icon: GraduationCap, hint: 'Cycles concernés' },
+    { label: 'Dernier ajout', value: lastAdded, icon: CalendarDays, hint: 'Publication récente' },
+  ];
+
+  const visibleCourses = courses.filter((course) => {
+    const query = courseSearch.trim().toLowerCase();
+    const matchesSearch =
+      !query ||
+      course.title.toLowerCase().includes(query) ||
+      course.description.toLowerCase().includes(query) ||
+      course.file_type.toLowerCase().includes(query) ||
+      course.course_fields?.some((cf) => cf.field?.name.toLowerCase().includes(query));
+    const matchesLevel = !levelFilter || course.level === levelFilter;
+    return matchesSearch && matchesLevel;
+  });
+
+  const filteredFields = fields.filter((field) =>
+    field.name.toLowerCase().includes(fieldSearch.toLowerCase())
+  );
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-          <p className="mt-4 text-slate-600">Chargement...</p>
+      <div className="min-h-screen bg-[#08080E] px-4 sm:px-6 lg:px-8 py-10">
+        <div className="max-w-7xl mx-auto">
+          <div className="h-3 w-40 rounded bg-white/5 animate-pulse mb-5" />
+          <div className="h-14 w-72 rounded bg-white/5 animate-pulse mb-10" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-32 rounded-xl border border-white/10 bg-white/[0.02] animate-pulse" />
+            ))}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-72 rounded-xl border border-white/10 bg-white/[0.02] animate-pulse" />
+            ))}
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="flex justify-between items-center mb-8">
+    <div className="relative min-h-screen bg-[#08080E] overflow-hidden">
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="orb absolute -top-52 right-0 w-[28rem] h-[28rem] bg-indigo-600/10" />
+        <div className="grid-pattern absolute inset-0 opacity-40" />
+      </div>
+
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+        {/* En-tête */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8 mb-12">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">
-              Mes Cours
+            <span className="eyebrow mb-5"><span className="w-8 h-px bg-[#9AA5FF]" /> Espace enseignant</span>
+            <h1 className="display-font text-4xl sm:text-5xl lg:text-6xl tracking-tight text-[#F4F2FF] mb-4">
+              Mes <span className="italic gradient-text">cours.</span>
             </h1>
-            <p className="text-slate-600 mt-2">
-              Bienvenue, {teacher.name}
+            <p className="text-slate-400 font-light">
+              Bienvenue, <span className="text-[#AAB3FF] font-medium">{teacher.name}</span>. Gérez vos ressources et suivez leur diffusion.
             </p>
           </div>
-          <button
-            onClick={() => handleOpenModal()}
-            className="flex items-center space-x-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
-          >
-            <Plus className="w-5 h-5" />
-            <span>Ajouter un cours</span>
+          <button onClick={() => handleOpenModal()} className="btn-primary self-start lg:self-auto">
+            <Plus className="w-4 h-4" />
+            Ajouter un cours
           </button>
         </div>
 
+        {/* Message */}
         {message.text && (
-          <div className={`mb-6 p-4 rounded-lg ${message.type === 'success'
-            ? 'bg-green-50 border border-green-200 text-green-700'
-            : 'bg-red-50 border border-red-200 text-red-700'
-            }`}>
-            {message.text}
+          <div className={`mb-8 flex items-center gap-3 rounded-lg border px-4 py-3 text-sm ${
+            message.type === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300'
+              : 'bg-red-500/10 border-red-500/20 text-red-300'
+          }`} role="status">
+            {message.type === 'success'
+              ? <CheckCircle2 className="w-5 h-5 shrink-0" />
+              : <AlertCircle className="w-5 h-5 shrink-0" />}
+            <span className="flex-1">{message.text}</span>
+            <button
+              onClick={() => setMessage({ type: '', text: '' })}
+              aria-label="Fermer la notification"
+              className="opacity-60 hover:opacity-100 transition-opacity"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
         )}
 
-        {courses.length === 0 ? (
-          <div className="bg-white rounded-xl shadow-md p-12 text-center">
-            <Upload className="w-16 h-16 text-slate-300 mx-auto mb-4" />
-            <h3 className="text-xl font-semibold text-slate-700 mb-2">
-              Aucun cours
-            </h3>
-            <p className="text-slate-500 mb-6">
-              Commencez par ajouter votre premier cours
-            </p>
-            <button
-              onClick={() => handleOpenModal()}
-              className="inline-flex items-center space-x-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+        {/* Indicateurs */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-white/[0.07] border border-white/[0.07] rounded-xl overflow-hidden mb-10">
+          {stats.map(({ label, value, icon: Icon, hint }, index) => (
+            <div key={label} className="course-enter bg-[#0A0A12] p-6 sm:p-7" style={{ animationDelay: `${index * 60}ms` }}>
+              <div className="flex items-center justify-between mb-5">
+                <span className="text-[10px] uppercase tracking-[0.2em] text-slate-400">{label}</span>
+                <Icon className="w-4 h-4 text-[#9AA5FF]/70" />
+              </div>
+              <p className={`display-font leading-none text-[#F4F2FF] mb-3 ${value.length > 3 ? 'text-2xl' : 'text-4xl sm:text-5xl'}`}>
+                {value}
+              </p>
+              <p className="text-[10px] text-slate-400 uppercase tracking-wider">{hint}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Barre d'outils */}
+        <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between mb-7">
+          <div className="flex items-center gap-3">
+            <SlidersHorizontal className="w-4 h-4 text-[#9AA5FF]" />
+            <h2 className="display-font text-2xl text-[#F4F2FF]">Bibliothèque personnelle</h2>
+            <span className="text-xs text-slate-400 font-mono">{visibleCourses.length}</span>
+          </div>
+          <div className="flex w-full sm:w-auto flex-col sm:flex-row gap-3">
+            <div className="relative flex-1 sm:w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                type="search"
+                aria-label="Rechercher dans mes cours"
+                placeholder="Rechercher un cours..."
+                value={courseSearch}
+                onChange={(e) => setCourseSearch(e.target.value)}
+                className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#0D0E18] border border-white/10 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 focus:border-indigo-400/40 transition-colors"
+              />
+            </div>
+            <select
+              aria-label="Filtrer par niveau"
+              value={levelFilter}
+              onChange={(e) => setLevelFilter(e.target.value)}
+              className="sm:w-44 px-4 py-2.5 rounded-lg bg-[#0D0E18] border border-white/10 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-400/50 focus:border-indigo-400/40 transition-colors cursor-pointer"
             >
-              <Plus className="w-5 h-5" />
-              <span>Ajouter un cours</span>
+              <option value="" className="bg-[#0D0E18]">Tous les niveaux</option>
+              {COURSE_LEVELS.map((level) => (
+                <option key={level} value={level} className="bg-[#0D0E18]">{level}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Cours */}
+        {courses.length === 0 ? (
+          <div className="glass-card p-14 text-center">
+            <div className="w-16 h-16 rounded-full border border-[#6B77F8]/30 grid place-items-center mx-auto mb-6">
+              <Upload className="w-7 h-7 text-[#6B77F8]" />
+            </div>
+            <h3 className="display-font text-2xl text-[#F4F2FF] mb-3">Votre bibliothèque est vide</h3>
+            <p className="text-slate-400 font-light mb-7">Commencez par publier votre premier support de cours.</p>
+            <button onClick={() => handleOpenModal()} className="btn-primary">
+              <Plus className="w-4 h-4" />
+              Ajouter un cours
+            </button>
+          </div>
+        ) : visibleCourses.length === 0 ? (
+          <div className="glass-card p-14 text-center">
+            <Search className="w-10 h-10 text-slate-400 mx-auto mb-5" />
+            <h3 className="display-font text-2xl text-[#F4F2FF] mb-2">Aucun cours ne correspond</h3>
+            <p className="text-slate-400 font-light mb-6">Essayez un autre mot-clé ou un autre niveau.</p>
+            <button
+              onClick={() => { setCourseSearch(''); setLevelFilter(''); }}
+              className="btn-ghost"
+            >
+              Réinitialiser les filtres
             </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {courses.map((course) => (
-              <div
+            {visibleCourses.map((course, index) => (
+              <article
                 key={course.id}
-                className="bg-white rounded-xl shadow-md hover:shadow-xl transition-shadow overflow-hidden"
+                className="course-enter group relative flex flex-col rounded-xl border border-white/[0.09] bg-white/[0.025] backdrop-blur-xl overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:border-[#6B77F8]/40 hover:shadow-2xl hover:shadow-black/50"
+                style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}
               >
-                <div className="p-6">
-                  <div className="flex items-start justify-between mb-4">
+                <div className="relative h-1.5 bg-gradient-to-r from-[#AAB3FF] via-[#6B77F8] to-[#202890]" />
+                <div className="flex flex-1 flex-col p-6">
+                  <div className="flex items-start justify-between gap-3 mb-5">
                     <div className="flex flex-wrap gap-2">
                       {course.course_fields?.map((cf) => (
-                        <span key={cf.id} className="px-3 py-1 bg-blue-100 text-blue-700 text-xs font-semibold rounded-full">
+                        <span key={cf.id} className="px-2.5 py-1 bg-indigo-500/10 border border-indigo-400/20 text-indigo-300 text-[10px] font-semibold uppercase tracking-wider rounded-full">
                           {cf.field?.name}
                         </span>
                       ))}
                     </div>
-                    <div className="flex space-x-2">
+                    <div className="flex shrink-0 gap-1">
                       <button
                         onClick={() => handleOpenModal(course)}
-                        className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                        aria-label={`Modifier ${course.title}`}
+                        className="p-2 rounded-lg text-indigo-300/80 hover:bg-indigo-500/10 hover:text-indigo-200 transition-colors"
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => handleDelete(course.id)}
-                        className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                        aria-label={`Supprimer ${course.title}`}
+                        className="p-2 rounded-lg text-red-400/70 hover:bg-red-500/10 hover:text-red-300 transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
 
-                  <h3 className="text-xl font-bold text-slate-900 mb-2 line-clamp-2">
+                  <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 mb-3">
+                    <FileText className="w-3.5 h-3.5" />
+                    {course.file_type || 'Document'}
+                  </div>
+
+                  <h3 className="display-font text-xl text-[#F4F2FF] mb-3 line-clamp-2 group-hover:text-[#AAB3FF] transition-colors">
                     {course.title}
                   </h3>
-
-                  <p className="text-slate-600 text-sm mb-4 line-clamp-3">
+                  <p className="text-sm text-slate-400 leading-relaxed line-clamp-3 mb-6 font-light">
                     {course.description}
                   </p>
 
-                  <div className="space-y-1 text-sm text-slate-600">
-                    <div>Niveau: {course.level}</div>
-                    <div>Format: {course.file_type}</div>
-                    <div>Ajouté le: {new Date(course.created_at).toLocaleDateString('fr-FR')}</div>
+                  <div className="mt-auto pt-5 border-t border-white/[0.07] grid grid-cols-2 gap-3 text-xs text-slate-400">
+                    <div>
+                      <p className="text-[9px] uppercase tracking-[0.18em] text-slate-400 mb-1">Niveau</p>
+                      <p className="text-[#9AA5FF]">{course.level}</p>
+                    </div>
+                    <div>
+                      <p className="text-[9px] uppercase tracking-[0.18em] text-slate-400 mb-1">Ajouté le</p>
+                      <p>{new Date(course.created_at).toLocaleDateString('fr-FR')}</p>
+                    </div>
                   </div>
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         )}
       </div>
 
+      {/* Modale */}
       {showModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="p-6 border-b border-slate-200 flex justify-between items-center">
-              <h2 className="text-2xl font-bold text-slate-900">
-                {editingCourse ? 'Modifier le cours' : 'Ajouter un cours'}
-              </h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="course-modal-title"
+            className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#0D0E18]/95 shadow-2xl shadow-black/70"
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-white/10 bg-[#0D0E18]/95 backdrop-blur-xl px-7 py-6">
+              <div>
+                <span className="eyebrow mb-2">
+                  <span className="w-6 h-px bg-[#9AA5FF]" />
+                  {editingCourse ? 'Modification' : 'Nouvelle ressource'}
+                </span>
+                <h2 id="course-modal-title" className="display-font text-2xl text-[#F4F2FF]">
+                  {editingCourse ? 'Modifier le cours' : 'Ajouter un cours'}
+                </h2>
+              </div>
               <button
                 onClick={handleCloseModal}
-                className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
+                aria-label="Fermer"
+                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
               >
-                <X className="w-6 h-6" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-6 space-y-6">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Titre du cours *
-                </label>
-                <input
-                  type="text"
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  required
-                />
-              </div>
+            <form onSubmit={handleSubmit} className="space-y-9 p-7">
+              <section>
+                <div className="flex items-center gap-3 mb-5">
+                  <span className="font-mono text-xs text-[#9AA5FF]">01</span>
+                  <span className="text-[10px] uppercase tracking-[0.25em] text-slate-400">Contenu</span>
+                  <div className="h-px flex-1 bg-white/10" />
+                </div>
+                <div className="space-y-5">
+                  <div>
+                    <label htmlFor="course-title" className="block text-xs font-medium text-slate-300 mb-2">Titre du cours *</label>
+                    <input
+                      id="course-title"
+                      type="text"
+                      value={formData.title}
+                      onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                      className="dark-input"
+                      placeholder="Ex. Introduction aux réseaux"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="course-description" className="block text-xs font-medium text-slate-300 mb-2">Description *</label>
+                    <textarea
+                      id="course-description"
+                      value={formData.description}
+                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                      rows={4}
+                      className="dark-input resize-none"
+                      placeholder="Présentez brièvement le contenu du support..."
+                      required
+                    />
+                  </div>
+                </div>
+              </section>
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Description *
-                </label>
-                <textarea
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  rows={4}
-                  className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  required
-                />
-              </div>
-
-              <div ref={fieldsDropdownRef} className="relative">
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Filières * (sélectionnez une ou plusieurs)
-                </label>
-
-                {/* Selected tags */}
-                <div className="mb-3 flex flex-wrap gap-2">
-                  {formData.field_ids.map((fieldId) => {
-                    const field = fields.find(f => f.id === fieldId);
-                    return (
-                      <span key={fieldId} className="px-3 py-1 bg-blue-100 text-blue-700 text-sm font-semibold rounded-full flex items-center gap-2">
-                        {field?.name}
-                        <button
-                          type="button"
-                          onClick={() => setFormData({ ...formData, field_ids: formData.field_ids.filter(id => id !== fieldId) })}
-                          className="hover:text-blue-900"
-                        >
-                          ×
-                        </button>
-                      </span>
-                    );
-                  })}
+              <section>
+                <div className="flex items-center gap-3 mb-5">
+                  <span className="font-mono text-xs text-[#9AA5FF]">02</span>
+                  <span className="text-[10px] uppercase tracking-[0.25em] text-slate-400">Classification</span>
+                  <div className="h-px flex-1 bg-white/10" />
                 </div>
 
-                {/* Dropdown button and search */}
-                <button
-                  type="button"
-                  onClick={() => setOpenFieldsDropdown(!openFieldsDropdown)}
-                  className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 flex items-center justify-between bg-white hover:bg-slate-50 transition-colors"
-                >
-                  <span className="text-slate-700">
-                    {formData.field_ids.length === 0 ? 'Sélectionner des filières...' : `${formData.field_ids.length} filière(s) sélectionnée(s)`}
-                  </span>
-                  <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform ${openFieldsDropdown ? 'rotate-180' : ''}`} />
-                </button>
+                <div ref={fieldsDropdownRef} className="relative mb-5">
+                  <label className="block text-xs font-medium text-slate-300 mb-2">Filières * (une ou plusieurs)</label>
 
-                {/* Dropdown menu */}
-                {openFieldsDropdown && (
-                  <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-slate-300 rounded-lg shadow-lg z-10">
-                    <div className="p-3 border-b border-slate-200">
-                      <div className="relative">
-                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-400" />
-                        <input
-                          type="text"
-                          placeholder="Rechercher une filière..."
-                          value={fieldSearch}
-                          onChange={(e) => setFieldSearch(e.target.value)}
-                          className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                          onClick={(e) => e.stopPropagation()}
-                        />
-                      </div>
+                  {formData.field_ids.length > 0 && (
+                    <div className="mb-3 flex flex-wrap gap-2">
+                      {formData.field_ids.map((fieldId) => {
+                        const field = fields.find((f) => f.id === fieldId);
+                        return (
+                          <span key={fieldId} className="inline-flex items-center gap-2 px-3 py-1.5 bg-indigo-500/10 border border-indigo-400/25 text-indigo-300 text-xs font-medium rounded-full">
+                            {field?.name}
+                            <button
+                              type="button"
+                              onClick={() => setFormData({ ...formData, field_ids: formData.field_ids.filter((id) => id !== fieldId) })}
+                              aria-label={`Retirer ${field?.name}`}
+                              className="hover:text-indigo-100 transition-colors"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        );
+                      })}
                     </div>
+                  )}
 
-                    <div className="max-h-60 overflow-y-auto space-y-1 p-2">
-                      {fields
-                        .filter((field) => field.name.toLowerCase().includes(fieldSearch.toLowerCase()))
-                        .map((field) => (
-                          <label key={field.id} className="flex items-center space-x-3 cursor-pointer hover:bg-slate-50 p-2 rounded transition-colors">
+                  <button
+                    type="button"
+                    onClick={() => setOpenFieldsDropdown(!openFieldsDropdown)}
+                    aria-expanded={openFieldsDropdown}
+                    className="w-full px-4 py-3 rounded-lg bg-[#0D0E18] border border-white/10 text-sm flex items-center justify-between hover:border-white/20 transition-colors"
+                  >
+                    <span className={formData.field_ids.length === 0 ? 'text-slate-400' : 'text-slate-200'}>
+                      {formData.field_ids.length === 0
+                        ? 'Sélectionner des filières...'
+                        : `${formData.field_ids.length} filière(s) sélectionnée(s)`}
+                    </span>
+                    <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${openFieldsDropdown ? 'rotate-180' : ''}`} />
+                  </button>
+
+                  {openFieldsDropdown && (
+                    <div className="absolute top-full left-0 right-0 mt-2 z-20 rounded-lg border border-white/15 bg-[#0D0E18] shadow-2xl shadow-black/60">
+                      <div className="p-3 border-b border-white/10">
+                        <div className="relative">
+                          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                          <input
+                            type="text"
+                            aria-label="Rechercher une filière"
+                            placeholder="Rechercher une filière..."
+                            value={fieldSearch}
+                            onChange={(e) => setFieldSearch(e.target.value)}
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-full pl-10 pr-4 py-2 rounded-lg bg-[#0D0E18] border border-white/10 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-400/50"
+                          />
+                        </div>
+                      </div>
+                      <div className="max-h-60 overflow-y-auto p-2 space-y-0.5">
+                        {filteredFields.map((field) => (
+                          <label key={field.id} className="flex items-center gap-3 cursor-pointer hover:bg-white/5 p-2 rounded transition-colors">
                             <input
                               type="checkbox"
                               checked={formData.field_ids.includes(field.id)}
@@ -456,92 +626,98 @@ export function TeacherDashboard() {
                                 if (e.target.checked) {
                                   setFormData({ ...formData, field_ids: [...formData.field_ids, field.id] });
                                 } else {
-                                  setFormData({ ...formData, field_ids: formData.field_ids.filter(id => id !== field.id) });
+                                  setFormData({ ...formData, field_ids: formData.field_ids.filter((id) => id !== field.id) });
                                 }
                               }}
-                              className="w-4 h-4 text-blue-600 rounded focus:ring-2 focus:ring-blue-500"
+                              className="w-4 h-4 rounded border-white/20 accent-indigo-400 focus:ring-2 focus:ring-indigo-400"
                               onClick={(e) => e.stopPropagation()}
                             />
-                            <span className="text-slate-700">{field.name}</span>
+                            <span className="text-sm text-slate-300">{field.name}</span>
                           </label>
                         ))}
-                      {fields.filter((field) => field.name.toLowerCase().includes(fieldSearch.toLowerCase())).length === 0 && (
-                        <p className="text-sm text-slate-500 p-2 text-center">Aucune filière trouvée</p>
+                        {filteredFields.length === 0 && (
+                          <p className="text-sm text-slate-400 p-3 text-center">Aucune filière trouvée</p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {formData.field_ids.length === 0 && (
+                    <p className="text-xs text-red-400 mt-2">Veuillez sélectionner au moins une filière</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="course-level" className="block text-xs font-medium text-slate-300 mb-2">Niveau *</label>
+                  <select
+                    id="course-level"
+                    value={formData.level}
+                    onChange={(e) => setFormData({ ...formData, level: e.target.value })}
+                    className="dark-input cursor-pointer"
+                    required
+                  >
+                    {COURSE_LEVELS.map((level) => (
+                      <option key={level} value={level} className="bg-[#0D0E18] text-white">{level}</option>
+                    ))}
+                  </select>
+                </div>
+              </section>
+
+              <section>
+                <div className="flex items-center gap-3 mb-5">
+                  <span className="font-mono text-xs text-[#9AA5FF]">03</span>
+                  <span className="text-[10px] uppercase tracking-[0.25em] text-slate-400">Fichier</span>
+                  <div className="h-px flex-1 bg-white/10" />
+                </div>
+                <label htmlFor="course-file" className="group flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-white/15 bg-white/[0.02] px-6 py-8 text-center cursor-pointer hover:border-[#6B77F8]/50 hover:bg-[#6B77F8]/[0.04] transition-colors">
+                  <span className="w-12 h-12 rounded-full border border-[#6B77F8]/30 grid place-items-center">
+                    <UploadCloud className="w-5 h-5 text-[#6B77F8]" />
+                  </span>
+                  <span className="text-sm text-slate-300">
+                    <span className="text-[#AAB3FF] font-medium">Parcourir</span> ou déposer votre fichier
+                  </span>
+                  <span className="text-[10px] uppercase tracking-wider text-slate-400">PDF · Word · PowerPoint · Excel</span>
+                  <input
+                    id="course-file"
+                    type="file"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      setFormData({ ...formData, file });
+                      if (file) setSelectedFileName(file.name);
+                    }}
+                    className="sr-only"
+                    required={!editingCourse}
+                  />
+                </label>
+                {selectedFileName && (
+                  <div className="mt-3 flex items-center gap-3 rounded-lg border border-indigo-400/20 bg-indigo-500/[0.07] px-4 py-3">
+                    <FileText className="w-4 h-4 text-indigo-300 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm text-indigo-200">
+                        <span className="font-semibold text-indigo-300">Fichier :</span> {selectedFileName}
+                      </p>
+                      {!formData.file && editingCourse && (
+                        <p className="text-[11px] text-indigo-300/70 mt-0.5">Laissez vide pour conserver le fichier actuel.</p>
                       )}
                     </div>
                   </div>
                 )}
+              </section>
 
-                {formData.field_ids.length === 0 && (
-                  <p className="text-sm text-red-600 mt-2">Veuillez sélectionner au moins une filière</p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Niveau *
-                </label>
-                <select
-                  value={formData.level}
-                  onChange={(e) => setFormData({ ...formData, level: e.target.value })}
-                  className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  required
-                >
-                  {COURSE_LEVELS.map((level) => (
-                    <option key={level} value={level}>
-                      {level}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Fichier {!editingCourse && '*'}
-                </label>
-                <input
-                  type="file"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0] || null;
-                    setFormData({ ...formData, file });
-                    if (file) {
-                      setSelectedFileName(file.name);
-                    }
-                  }}
-                  className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  required={!editingCourse}
-                />
-                <p className="text-sm text-slate-500 mt-2">
-                  Formats acceptés: PDF, Word, PowerPoint, Excel
-                </p>
-                {selectedFileName && (
-                  <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                    <p className="text-sm text-blue-700">
-                      <span className="font-semibold">Fichier actuel:</span> {selectedFileName}
-                    </p>
-                    {!formData.file && editingCourse && (
-                      <p className="text-xs text-blue-600 mt-1">
-                        Laissez vide pour conserver ce fichier ou sélectionnez un nouveau
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex gap-3 mt-6">
-                <button
-                  type="button"
-                  onClick={() => handleCloseModal()}
-                  className="flex-1 px-6 py-3 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors font-medium"
-                >
+              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                <button type="button" onClick={handleCloseModal} className="btn-ghost flex-1 justify-center">
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={uploading || formData.field_ids.length === 0}
-                  className="flex-1 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
                 >
-                  {uploading ? 'Enregistrement...' : 'Enregistrer'}
+                  {uploading ? (
+                    <><span className="w-4 h-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> Enregistrement...</>
+                  ) : (
+                    <><Check className="w-4 h-4" /> Enregistrer</>
+                  )}
                 </button>
               </div>
             </form>

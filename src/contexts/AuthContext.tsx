@@ -12,6 +12,19 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** Colonnes publiques d'un enseignant : jamais de hash de mot de passe côté client. */
+const TEACHER_COLUMNS = 'id, name, email, phone, created_at';
+
+function sanitizeTeacher(teacher: Teacher): Teacher {
+  return {
+    id: teacher.id,
+    name: teacher.name,
+    email: teacher.email,
+    phone: teacher.phone,
+    created_at: teacher.created_at,
+  };
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [teacher, setTeacher] = useState<Teacher | null>(null);
   const [loading, setLoading] = useState(true);
@@ -22,7 +35,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const storedAdmin = localStorage.getItem('isAdmin');
 
     if (storedTeacher) {
-      setTeacher(JSON.parse(storedTeacher));
+      try {
+        setTeacher(sanitizeTeacher(JSON.parse(storedTeacher) as Teacher));
+      } catch {
+        localStorage.removeItem('teacher');
+      }
     }
 
     if (storedAdmin === 'true') {
@@ -32,43 +49,63 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLoading(false);
   }, []);
 
-  const login = async (identifier: string, password: string) => {
+  const hashPassword = async (password: string): Promise<string> => {
+    const data = new TextEncoder().encode(password);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(hashBuffer))
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('');
+  };
+
+  const startSession = (teacherData: Teacher) => {
+    const safeTeacher = sanitizeTeacher(teacherData);
+    setTeacher(safeTeacher);
+    localStorage.setItem('teacher', JSON.stringify(safeTeacher));
+  };
+
+  const login = async (identifier: string, password: string): Promise<{ success: boolean; error?: string }> => {
     try {
-      // 1️⃣ Chercher l'utilisateur correspondant (par email ou numéro)
+      const passwordHash = await hashPassword(password);
+
+      // Méthode sécurisée : la vérification est faite par la base via une fonction
+      // SECURITY DEFINER. Le hash n'est jamais exposé au navigateur.
+      const { data: verified, error: rpcError } = await supabase.rpc('verify_teacher_password', {
+        p_identifier: identifier.trim(),
+        p_password_hash: passwordHash,
+      });
+
+      if (!rpcError) {
+        const teachers = (verified ?? []) as Teacher[];
+        if (teachers.length === 0) {
+          return { success: false, error: 'Identifiants incorrects' };
+        }
+        startSession(teachers[0]);
+        return { success: true };
+      }
+
+      // Compatibilité : tant que `supabase-security-fix.sql` n'a pas été appliqué,
+      // on garde le connexion fonctionnelle avec l'ancien mécanisme.
+      console.warn('[auth] verify_teacher_password indisponible, utilisation du mode legacy.', rpcError.message);
       const { data: teachers, error } = await supabase
         .from('teachers')
-        .select('*')
+        .select(`${TEACHER_COLUMNS}, password_hash`)
         .or(`email.eq.${identifier},phone.eq.${identifier}`);
 
       if (error || !teachers || teachers.length === 0) {
         return { success: false, error: 'Identifiants incorrects' };
       }
 
-      const teacher = teachers[0];
-
-      // 2️⃣ Hacher le mot de passe entré
-      const encoder = new TextEncoder();
-      const data = encoder.encode(password);
-      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-
-      // 3️⃣ Comparer avec celui stocké
-      if (teacher.password_hash !== hashHex) {
+      const found = teachers[0] as Teacher & { password_hash?: string };
+      if (found.password_hash !== passwordHash) {
         return { success: false, error: 'Identifiants incorrects' };
       }
 
-      // 4️⃣ Si ok, enregistrer la session
-      setTeacher(teacher);
-      localStorage.setItem('teacher', JSON.stringify(teacher));
+      startSession(found);
       return { success: true };
-
-    } catch (error) {
+    } catch {
       return { success: false, error: 'Erreur de connexion' };
     }
   };
-
-
 
   const logout = () => {
     setTeacher(null);
@@ -89,6 +126,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Le hook vit ici pour garder le contexte et son usage au même endroit.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const context = useContext(AuthContext);
   if (context === undefined) {

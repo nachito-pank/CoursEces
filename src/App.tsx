@@ -47,11 +47,11 @@ function App() {
 
   return (
     <AuthProvider>
-      <div className="min-h-screen bg-slate-50">
+      <div className="min-h-screen bg-[#08080E]">
         {/* {currentPath !== '/admin' && currentPath !== '/teacher/login' && ( */}
         <Navbar currentPath={currentPath} />
         {/* // )} */}
-        {renderPage()}
+        <main id="contenu">{renderPage()}</main>
       </div>
     </AuthProvider>
   );
