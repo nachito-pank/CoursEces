@@ -38,9 +38,9 @@ export function Navbar({ currentPath }: NavbarProps) {
             className="group flex items-center gap-3"
           >
             <img
-              src="/logo_eces.png"
-              alt="Logo de l'ECES"
-              className="h-10 w-10 object-contain transition-transform duration-500 group-hover:scale-105"
+              src="https://github.com/nachito-pank/cours-eces/blob/main/public/Logo/logo.jpg"
+              alt="Logo"
+              className="w-8 h-8 sm:w-10 sm:h-10 rounded-full object-cover"
             />
             <span className="display-font text-xl tracking-tight text-[#F4F2FF]">
               Cours<span className="italic text-[#AAB3FF]">ECES</span>

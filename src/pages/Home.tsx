@@ -135,9 +135,29 @@ export function Home() {
         <motion.div
           initial={reduceMotion ? undefined : { opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 1.2, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
-          className="relative perspective-3d flex justify-center"
+          transition={{ delay: 0.3 }}
         >
+          <div className="led-border aspect-square">
+            <img
+              src="https://github.com/nachito-pank/cours-eces/blob/main/public/Logo/logo.jpg"
+              alt="École de l'Excellence"
+              className="object-cover w-full h-full"
+            />
+          </div>
+        </motion.div>
+      </section>
+
+      {/* Section statistiques */}
+      <section
+        data-aos="fade-up"
+        className="max-w-7xl mx-auto px-6 py-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
+      >
+        {[
+          { icon: BookOpen, color: "blue", label: "Cours disponibles", value: "500+" },
+          { icon: Users, color: "green", label: "Enseignants qualifiés", value: "50+" },
+          { icon: Award, color: "orange", label: "Filières d'études", value: "15" },
+          { icon: TrendingUp, color: "red", label: "Taux de réussite", value: "95%" },
+        ].map(({ icon: Icon, color, label, value }, i) => (
           <motion.div
             animate={reduceMotion ? undefined : { rotateY: [-14, 14, -14], rotateX: [5, -3, 5] }}
             transition={{ duration: 20, repeat: Infinity, ease: 'easeInOut' }}
