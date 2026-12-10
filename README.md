@@ -10,7 +10,7 @@ et lancer le projet sur votre machine locale.
 - Node.js (version 14 ou supérieure)
 - npm 
 
-## Installation locale
+## Installation local
 
 1. **Cloner le dépôt**
    ```bash
